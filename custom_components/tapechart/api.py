@@ -19,6 +19,7 @@ from .signing import signature_header
 
 PATH_PAIR = "/api/home-assistant/pair"
 PATH_ROOMS = "/api/home-assistant/rooms"
+PATH_OCCUPANCY = "/api/home-assistant/occupancy"
 PATH_EVENTS = "/api/home-assistant/events"
 PATH_UNPAIR = "/api/home-assistant/unpair"
 
@@ -202,6 +203,13 @@ class TapeChartClient:
         """GET /rooms. Returns the whole answer (`rooms`, and `property` if sent)."""
         data = await self._request("GET", PATH_ROOMS)
         if not isinstance(data.get("rooms"), list):
+            raise TapeChartConnectionError("bad_response")
+        return data
+
+    async def async_get_occupancy(self) -> dict[str, Any]:
+        """GET /occupancy: counts per night from the hotel's day (no guest data)."""
+        data = await self._request("GET", PATH_OCCUPANCY)
+        if not isinstance(data.get("nights"), list):
             raise TapeChartConnectionError("bad_response")
         return data
 

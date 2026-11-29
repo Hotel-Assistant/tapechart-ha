@@ -48,6 +48,7 @@
         "menu_options": {
           "map_room": "Map a room",
           "fill_pattern": "Fill other rooms by pattern",
+          "checkout_groups": "Check-out thermostats",
           "settings": "Settings"
         }
       },
@@ -116,10 +117,39 @@
           "temperature_min_delta": "Smaller changes are not sent.",
           "temperature_min_interval": "Changes coming faster are combined."
         }
+      },
+      "checkout_groups": {
+        "title": "Check-out thermostats",
+        "description": "When reception checks a guest out, the room's thermostat (the one mapped to the room) is set to its group's preset at once. Pick a group to change it, or add a new one.",
+        "data": {
+          "group": "Group"
+        }
+      },
+      "checkout_group": {
+        "title": "Check-out group",
+        "description": "Rooms in this group get these thermostat settings on check-out. Leave a setting empty to keep it. With the mode Off the settings are applied first and the thermostat is then switched off (for air conditioners); with another mode (floor heating) it stays on. A value a thermostat does not support is skipped.",
+        "data": {
+          "name": "Name",
+          "rooms": "Rooms",
+          "hvac_mode": "Mode",
+          "temperature": "Temperature",
+          "fan_mode": "Fan",
+          "preset_mode": "Preset",
+          "swing_mode": "Swing",
+          "delete": "Delete this group"
+        },
+        "data_description": {
+          "rooms": "A room can be in one group only; rooms of other groups are not offered.",
+          "hvac_mode": "Off = set the rest, then switch off.",
+          "fan_mode": "Pick one or type the value your thermostat uses."
+        }
       }
     },
     "error": {
-      "nothing_found": "No matching entities were found for the other rooms."
+      "nothing_found": "No matching entities were found for the other rooms.",
+      "no_rooms": "Choose at least one room.",
+      "no_settings": "Set at least one thermostat setting.",
+      "required": "Required."
     },
     "abort": {
       "not_loaded": "The integration is not running. Check the connection to Tape Chart first.",
@@ -216,6 +246,38 @@
       },
       "guest": {
         "name": "Guest"
+      },
+      "rooms_occupied": {
+        "name": "Rooms occupied"
+      },
+      "guests": {
+        "name": "Guests"
+      },
+      "occupancy": {
+        "name": "Occupancy"
+      },
+      "rooms_out_of_service": {
+        "name": "Rooms out of service"
+      },
+      "arrivals_today": {
+        "name": "Arrivals today"
+      },
+      "departures_today": {
+        "name": "Departures today"
+      },
+      "rooms_tomorrow": {
+        "name": "Rooms tomorrow"
+      },
+      "guests_tomorrow": {
+        "name": "Guests tomorrow"
+      },
+      "occupancy_forecast": {
+        "name": "Occupancy forecast",
+        "state_attributes": {
+          "forecast": {
+            "name": "Forecast"
+          }
+        }
       }
     }
   },
@@ -231,6 +293,24 @@
     "connection_lost": {
       "title": "Tape Chart: {property} is disconnected",
       "description": "Tape Chart no longer accepts this Home Assistant for {property}, so room data and signals are not exchanged. Generate a new pairing code in Tape Chart (Settings → Integrations → Home Assistant) and open the Tape Chart integration here to pair again."
+    }
+  },
+  "selector": {
+    "checkout_group_pick": {
+      "options": {
+        "__new__": "Add a group"
+      }
+    },
+    "hvac_mode": {
+      "options": {
+        "off": "Off",
+        "heat": "Heat",
+        "cool": "Cool",
+        "heat_cool": "Heat/Cool",
+        "auto": "Auto",
+        "dry": "Dry",
+        "fan_only": "Fan only"
+      }
     }
   }
 }

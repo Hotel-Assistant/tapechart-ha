@@ -48,11 +48,13 @@ def _state(hass: HomeAssistant, platform: str, unit: str, key: str):
 
 
 async def test_devices_and_entities(hass: HomeAssistant, setup_entry) -> None:
-    """One device per room, named "<property> · <number>", with every entity."""
+    """One device per room, named "<property> · <number>", with every entity,
+    and one property device (the occupancy counts)."""
     entry = await setup_entry()
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert sorted(d.name for d in devices) == [
-        f"Villa Bozhe · {n}" for n in ("205", "206", "207", "208", "209", "210")
+        "Villa Bozhe",
+        *(f"Villa Bozhe · {n}" for n in ("205", "206", "207", "208", "209", "210")),
     ]
     device = room_device(hass, U205)
     assert device.manufacturer == "Tape Chart"

@@ -24,10 +24,17 @@ OPT_DEVICES: Final = "devices"
 OPT_PRESENCE_HOLD: Final = "presence_hold_minutes"
 OPT_TEMP_DELTA: Final = "temperature_min_delta"
 OPT_TEMP_INTERVAL: Final = "temperature_min_interval"
+OPT_CHECKOUT_GROUPS: Final = "checkout_groups"
 
 DEFAULT_PRESENCE_HOLD: Final = 5
 DEFAULT_TEMP_DELTA: Final = 0.5
 DEFAULT_TEMP_INTERVAL: Final = 60
+
+# Occupancy (spec 2026-11-29): polled, and refreshed shortly after a pushed room.
+OCCUPANCY_INTERVAL_MINUTES: Final = 15
+OCCUPANCY_PUSH_COOLDOWN: Final = 30
+# The property device's identifier: (DOMAIN, PROPERTY_DEVICE_PREFIX + property_id).
+PROPERTY_DEVICE_PREFIX: Final = "property_"
 
 # Wire (contract §3 – §5).
 HEADER_SIGNATURE: Final = "X-TapeChart-Signature"

@@ -65,7 +65,12 @@ async def test_map_room_entities(
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
-    assert result["menu_options"] == ["map_room", "fill_pattern", "settings"]
+    assert result["menu_options"] == [
+        "map_room",
+        "fill_pattern",
+        "checkout_groups",
+        "settings",
+    ]
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "map_room"}
     )

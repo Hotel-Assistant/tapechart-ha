@@ -52,6 +52,53 @@ ROOMS_URL = PMS + "/api/home-assistant/rooms"
 EVENTS_URL = PMS + "/api/home-assistant/events"
 UNPAIR_URL = PMS + "/api/home-assistant/unpair"
 PAIR_URL = PMS + "/api/home-assistant/pair"
+OCCUPANCY_URL = PMS + "/api/home-assistant/occupancy"
+
+
+def occupancy_answer() -> dict[str, Any]:
+    """A /occupancy answer: tonight, tomorrow and 12 quiet nights."""
+    nights = [
+        {
+            "date": "2026-11-29",
+            "rooms": 6,
+            "guests": 11,
+            "adults": 9,
+            "children": 2,
+            "arrivals": 2,
+            "departures": 1,
+            "tentative_rooms": 0,
+            "out_of_service": 1,
+            "sellable": 8,
+        },
+        {
+            "date": "2026-11-30",
+            "rooms": 4,
+            "guests": 7,
+            "adults": 7,
+            "children": 0,
+            "arrivals": 0,
+            "departures": 2,
+            "tentative_rooms": 1,
+            "out_of_service": 0,
+            "sellable": 9,
+        },
+    ]
+    nights += [
+        {
+            "date": f"2026-12-{d:02d}",
+            "rooms": 0,
+            "guests": 0,
+            "adults": 0,
+            "children": 0,
+            "arrivals": 0,
+            "departures": 0,
+            "tentative_rooms": 0,
+            "out_of_service": 0,
+            "sellable": 9,
+        }
+        for d in range(1, 13)
+    ]
+    return {"ok": True, "business_date": "2026-11-29", "nights": nights}
 
 
 @pytest.fixture(autouse=True)
@@ -128,6 +175,7 @@ def setup_entry(
         mock_events: bool = True,
     ) -> MockConfigEntry:
         aioclient_mock.get(ROOMS_URL, json=copy.deepcopy(rooms or rooms_answer))
+        aioclient_mock.get(OCCUPANCY_URL, json=occupancy_answer())
         if mock_events:
             aioclient_mock.post(EVENTS_URL, json={"ok": True, "accepted": 1})
         entry = MockConfigEntry(

@@ -18,6 +18,7 @@ from .const import (
     CONF_SECRET,
     CONF_WEBHOOK_ID,
     DOMAIN,
+    PROPERTY_DEVICE_PREFIX,
 )
 from .hub import TapeChartHub, async_delete_cloudhook
 from .outbox import async_remove_outbox
@@ -58,6 +59,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TapeChartConfigEntry) ->
     hub = TapeChartHub(hass, entry, client)
     entry.runtime_data = hub
     await hub.async_setup(answer)
+    # never blocks the setup: an older PMS without /occupancy only leaves those sensors unavailable
+    await hub.occupancy.async_refresh()
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -95,5 +98,7 @@ async def async_remove_config_entry_device(
     """A room device may be deleted by hand only when the PMS no longer lists it."""
     hub = entry.runtime_data
     return not any(
-        ident[0] == DOMAIN and ident[1] in hub.rooms for ident in device.identifiers
+        ident[0] == DOMAIN
+        and (ident[1] in hub.rooms or ident[1].startswith(PROPERTY_DEVICE_PREFIX))
+        for ident in device.identifiers
     )

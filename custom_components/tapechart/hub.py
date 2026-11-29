@@ -26,6 +26,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from .api import TapeChartAuthError, TapeChartClient, TapeChartError
+from .checkout import async_apply_checkout, checkout_group_of
 from .const import (
     CONF_CLOUDHOOK_URL,
     CONF_CONNECTION_ID,
@@ -42,10 +43,12 @@ from .const import (
     HEADER_ID,
     HEADER_SIGNATURE,
     MAX_WEBHOOK_BODY,
+    OPT_CHECKOUT_GROUPS,
     OPT_MAPPING,
     OPT_PRESENCE_HOLD,
     OPT_TEMP_DELTA,
     OPT_TEMP_INTERVAL,
+    PROPERTY_DEVICE_PREFIX,
     ROLE_DOMAINS,
     SCENARIOS,
     SIGNAL_ROLES,
@@ -54,6 +57,7 @@ from .const import (
 )
 from .forwarder import Forwarder
 from .mapping import climate_plan
+from .occupancy import OccupancyCoordinator
 from .outbox import Outbox
 from .seen import SeenStore
 from .signing import PATH_WEBHOOK, verify_signature
@@ -177,6 +181,9 @@ class TapeChartHub:
             hass, entry, client.async_post_events, self._async_auth_failed
         )
         self.forwarder = Forwarder(hass, self.outbox.async_add)
+        self.occupancy = OccupancyCoordinator(
+            hass, entry, client, self._async_auth_failed
+        )
         self._apply_settings(entry.options)
 
     # -- life cycle --------------------------------------------------------
@@ -248,7 +255,11 @@ class TapeChartHub:
         """Rooms archived while this entry was not running lose their device."""
         registry = dr.async_get(self.hass)
         for device in dr.async_entries_for_config_entry(registry, self.entry.entry_id):
-            units = [i[1] for i in device.identifiers if i[0] == DOMAIN]
+            units = [
+                i[1]
+                for i in device.identifiers
+                if i[0] == DOMAIN and not i[1].startswith(PROPERTY_DEVICE_PREFIX)
+            ]
             if units and not any(u in self.rooms for u in units):
                 registry.async_update_device(
                     device.id, remove_config_entry_id=self.entry.entry_id
@@ -504,6 +515,13 @@ class TapeChartHub:
         ):
             self._update_device(unit_id)
         async_dispatcher_send(self.hass, signal_room(self.entry.entry_id, unit_id))
+        if from_push:
+            # the counts moved with the room: read them again (debounced)
+            self.entry.async_create_background_task(
+                self.hass,
+                self.occupancy.async_request_refresh(),
+                "tapechart_occupancy_refresh",
+            )
         if from_push and held is not None:
             events = [e for e in room.get("events") or [] if e in STAY_EVENTS]
             if not events:
@@ -512,7 +530,23 @@ class TapeChartHub:
                 async_dispatcher_send(
                     self.hass, signal_stay_event(self.entry.entry_id, unit_id), events
                 )
+            if "checked_out" in events:
+                self.entry.async_create_background_task(
+                    self.hass,
+                    self._async_checkout_climate(unit_id),
+                    "tapechart_checkout_climate",
+                )
         return True
+
+    async def _async_checkout_climate(self, unit_id: str) -> None:
+        """On check-out, put the room's mapped thermostat to its group's preset."""
+        group = checkout_group_of(self.entry.options.get(OPT_CHECKOUT_GROUPS), unit_id)
+        entity_id = self.mapping.get(unit_id, {}).get("climate")
+        if group is None or not entity_id or not entity_id.startswith("climate."):
+            return
+        await async_apply_checkout(
+            self.hass, entity_id, group, self.device_name(unit_id)
+        )
 
     def device_name(self, unit_id: str) -> str:
         """`<property> · <number>`."""

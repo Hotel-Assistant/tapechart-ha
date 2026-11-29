@@ -86,8 +86,32 @@ Open **Settings → Devices & services → Tape Chart → Configure**:
   name, so it works even when entity ids are named differently), then by putting the room number
   into the entity id (`binary_sensor.room_205_bathroom_pir` → `binary_sensor.room_206_bathroom_pir`).
   You see what was found and what was not before anything is saved.
+- **Check-out thermostats** — groups of rooms whose mapped thermostat is reset when reception
+  checks the guest out. Each group sets any of: mode, temperature, fan, preset, swing. With the
+  mode **Off** the settings go first and the thermostat is switched off last (air conditioners);
+  with another mode, or none, it stays on (floor heating). A value the thermostat does not offer
+  is skipped. A room is in one group at most.
 - **Settings** — how long presence must be off before "off" is sent (default 5 minutes), and the
   smallest temperature change (0.5°) and shortest interval (60 s) for temperature updates.
+
+## Occupancy
+
+Each property also gets a device `<property>` with its counts, read from the PMS every 15 minutes
+and shortly after any room changes there. All are `state_class: measurement`, so Home Assistant
+keeps long-term statistics from the day they appear (no history is imported):
+
+| Entity | Value |
+|---|---|
+| Rooms occupied / Guests | tonight |
+| Occupancy | % of the sellable rooms (out of service excluded) tonight |
+| Rooms out of service | tonight |
+| Arrivals today / Departures today | counts |
+| Rooms tomorrow / Guests tomorrow | tomorrow night |
+| Occupancy forecast | rooms tomorrow; attribute `forecast` = 14 nights from tonight: `date, rooms, guests, adults, children, arrivals, departures, tentative_rooms` (read live, not recorded) |
+
+Counted are confirmed, guaranteed, paid, partially paid, checked-in and checked-out stays;
+`tentative_rooms` are pending and held ones. A virtual room (shared space) counts its rooms.
+Counts only: no names or contact data.
 
 ## Privacy
 

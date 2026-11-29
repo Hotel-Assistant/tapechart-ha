@@ -53,6 +53,7 @@ from .api import (
     normalize_code,
     normalize_url,
 )
+from .checkout import SETTING_KEYS, clean_groups
 from .const import (
     CONF_CLOUDHOOK_URL,
     CONF_CODE,
@@ -72,6 +73,7 @@ from .const import (
     HEADER_ID,
     HEADER_SIGNATURE,
     MAX_WEBHOOK_BODY,
+    OPT_CHECKOUT_GROUPS,
     OPT_DEVICES,
     OPT_MAPPING,
     OPT_PRESENCE_HOLD,
@@ -367,6 +369,10 @@ class TapeChartConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
+NEW_GROUP = "__new__"
+DEFAULT_HVAC_MODES = ("off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only")
+
+
 class TapeChartOptionsFlow(OptionsFlow):
     """Map HA entities to rooms and roles; settings for forwarding."""
 
@@ -375,6 +381,7 @@ class TapeChartOptionsFlow(OptionsFlow):
         self._unit_id: str | None = None
         self._proposal: dict[str, Proposal] = {}
         self._proposal_devices: dict[str, str] = {}
+        self._group_id: str | None = None
 
     # -- helpers -----------------------------------------------------------
 
@@ -468,7 +475,8 @@ class TapeChartOptionsFlow(OptionsFlow):
         if not self._rooms:
             return self.async_abort(reason="not_loaded")
         return self.async_show_menu(
-            step_id="init", menu_options=["map_room", "fill_pattern", "settings"]
+            step_id="init",
+            menu_options=["map_room", "fill_pattern", "checkout_groups", "settings"],
         )
 
     async def async_step_map_room(
@@ -634,6 +642,159 @@ class TapeChartOptionsFlow(OptionsFlow):
                 "rooms": str(len(self._proposal)),
                 "result": "\n".join(lines),
             },
+        )
+
+    # -- check-out thermostats (spec 2026-11-29) ------------------------------
+
+    @property
+    def _groups(self) -> list[dict[str, Any]]:
+        return clean_groups(self.config_entry.options.get(OPT_CHECKOUT_GROUPS))
+
+    def _climate_values(self, attribute: str) -> list[str]:
+        """What the property's mapped thermostats offer for an attribute (union)."""
+        found: list[str] = []
+        for roles in self._mapping.values():
+            state = self.hass.states.get(roles.get("climate") or "")
+            values = state.attributes.get(attribute) if state is not None else None
+            for value in values if isinstance(values, (list, tuple)) else []:
+                if isinstance(value, str) and value not in found:
+                    found.append(value)
+        return found
+
+    async def async_step_checkout_groups(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick a group to edit, or add one."""
+        groups = self._groups
+        if user_input is not None or not groups:
+            chosen = (user_input or {}).get("group", NEW_GROUP)
+            self._group_id = None if chosen == NEW_GROUP else chosen
+            return await self.async_step_checkout_group()
+        rooms = self._rooms
+        options = [
+            SelectOptionDict(
+                value=group["id"],
+                label=f"{group.get('name') or group['id']} · "
+                + ", ".join(
+                    sorted(
+                        (self._number(u) for u in group["rooms"] if u in rooms),
+                        key=_natural,
+                    )
+                ),
+            )
+            for group in groups
+        ]
+        options.append(SelectOptionDict(value=NEW_GROUP, label="+"))
+        schema = vol.Schema(
+            {
+                vol.Required("group"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="checkout_group_pick",
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="checkout_groups", data_schema=schema)
+
+    async def async_step_checkout_group(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Name, rooms and the thermostat preset of one group; delete an existing one."""
+        groups = self._groups
+        current = next((g for g in groups if g["id"] == self._group_id), None)
+        taken = {u for g in groups if g["id"] != self._group_id for u in g["rooms"]}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if current is not None and user_input.get("delete"):
+                return self._save(
+                    **{
+                        OPT_CHECKOUT_GROUPS: [
+                            g for g in groups if g["id"] != self._group_id
+                        ]
+                    }
+                )
+            rooms = [u for u in user_input.get("rooms") or [] if u not in taken]
+            settings = {
+                k: user_input[k]
+                for k in SETTING_KEYS
+                if user_input.get(k) not in (None, "")
+            }
+            if not str(user_input.get("name") or "").strip():
+                errors["name"] = "required"
+            elif not rooms:
+                errors["rooms"] = "no_rooms"
+            elif not settings:
+                errors["base"] = "no_settings"
+            else:
+                group = {
+                    "id": self._group_id or secrets.token_hex(4),
+                    "name": str(user_input["name"]).strip(),
+                    "rooms": rooms,
+                    **settings,
+                }
+                saved = [g for g in groups if g["id"] != group["id"]]
+                if current is None:
+                    saved.append(group)
+                else:
+                    saved.insert(groups.index(current), group)
+                return self._save(**{OPT_CHECKOUT_GROUPS: saved})
+
+        def select(key: str, values: list[str], **kw: Any) -> Any:
+            return {
+                vol.Optional(key): SelectSelector(
+                    SelectSelectorConfig(
+                        options=values,
+                        mode=SelectSelectorMode.DROPDOWN,
+                        **kw,
+                    )
+                )
+            }
+
+        hvac_modes = self._climate_values("hvac_modes") or list(DEFAULT_HVAC_MODES)
+        fields: dict[Any, Any] = {
+            vol.Required("name"): TextSelector(),
+            vol.Required("rooms"): SelectSelector(
+                SelectSelectorConfig(
+                    options=self._room_options(
+                        [u for u in self._rooms if u not in taken]
+                    ),
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            **select(
+                "hvac_mode",
+                hvac_modes,
+                translation_key="hvac_mode",
+            ),
+            vol.Optional("temperature"): NumberSelector(
+                NumberSelectorConfig(
+                    min=5,
+                    max=35,
+                    step=0.5,
+                    unit_of_measurement="°",
+                    mode=NumberSelectorMode.BOX,
+                )
+            ),
+            **select("fan_mode", self._climate_values("fan_modes"), custom_value=True),
+            **select(
+                "preset_mode", self._climate_values("preset_modes"), custom_value=True
+            ),
+            **select(
+                "swing_mode", self._climate_values("swing_modes"), custom_value=True
+            ),
+        }
+        if current is not None:
+            fields[vol.Optional("delete", default=False)] = BooleanSelector()
+        suggested = user_input if user_input is not None else (current or {})
+        return self.async_show_form(
+            step_id="checkout_group",
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema(fields), suggested
+            ),
+            errors=errors,
         )
 
     async def async_step_settings(
